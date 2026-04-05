@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <title>Lieldienu Sveiciens</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; text-align: center; background: #f0f4f0; margin: 0; padding: 10px; color: #1a472a; }
+        .container { max-width: 850px; margin: 0 auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(26,71,42,0.1); border: 1px solid #d1e2d1; }
+        h1 { background: linear-gradient(90deg, #1a472a, #27ae60, #f1c40f); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 2.2em; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; margin: 10px 0; }
+        canvas { background: #fff; border-radius: 10px; cursor: grab; touch-action: none; display: block; margin: 0 auto; border: 1px solid #e0eec0; }
+        #joke-msg { font-size: 1.3em; color: #2e5a3d; margin: 15px 0; min-height: 2.2em; line-height: 1.3; font-weight: bold; }
+.lvl-tag { 
+            background: linear-gradient(135deg, #1a472a 0%, #2d5a27 100%); 
+            color: #f1c40f; 
+            padding: 8px 25px; 
+            border-radius: 50px; 
+            font-size: 1.1em; 
+            font-weight: bold; 
+            border: 2px solid #f1c40f; 
+            display: inline-block;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+
+        #next-btn { background: linear-gradient(135deg, #27ae60 0%, #1a472a 100%); color: white; border: none; padding: 15px 40px; border-radius: 8px; font-size: 18px; cursor: pointer; display: none; margin: 20px auto; font-weight: bold; text-transform: uppercase; }
+
+        /* Pilnekrāna saules pārklājums */
+        #sun-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1000;
+            cursor: pointer;
+        }
+        #sun-overlay canvas {
+            border: none;
+            border-radius: 0;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>PAVASARA SVEICIENS 🌿🐣</h1>
+    <div style="margin-bottom:20px;"><span class="lvl-tag">Sveiciens Nr. <span id="lvl-num">1</span> / 10</span></div>
+    <canvas id="puzzleCanvas" width="800" height="600"></canvas>
+    <div id="joke-msg">Saliec pavasara sveicienu!</div>
+    <button id="next-btn" onclick="startNextLevel()">Atvērt nākamo sveicienu ✨</button>
+</div>
+
+<!-- Pilnekrāna saules animācija -->
+<div id="sun-overlay" onclick="this.style.display='none'">
+    <canvas id="sunCanvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('puzzleCanvas');
+const ctx = canvas.getContext('2d');
+const lvlDisplay = document.getElementById('lvl-num');
+const jokeMsg = document.getElementById('joke-msg');
+const nextBtn = document.getElementById('next-btn');
+
+let currentLevel = 0;
+let pieces = [];
+let selectedPiece = null;
+let offset = { x: 0, y: 0 };
+
+const levels = [
+    { shape: "circle",   color: "#e67e22", joke: "Lai šīs Lieldienas atnes daudz saules, smaidu un prieka!", count: 4 },
+    { shape: "triangle", color: "#3498db", joke: "Lai pavasaris ienāk sirdī un mājās ar siltumu un krāsām.", count: 4 },
+    { shape: "square",   color: "#9b59b6", joke: "Lai šie svētki iedvesmo jauniem sākumiem un labām domām.", count: 5 },
+    { shape: "diamond",  color: "#1abc9c", joke: "Sviniet pavasari ar smaidu un vieglumu!", count: 5 },
+    { shape: "star8",    color: "#f1c40f", joke: "Lai svētki atnes smaidu ikvienā dienā.", count: 6, puzzleWidth: 440 },
+    { shape: "hex",      color: "#2ecc71", joke: "Smiekli piepilda gaisu, un viss kļūst vieglāk.", count: 6, puzzleWidth: 400 },
+    { shape: "bunny",    color: "#27ae60", joke: "Mazs prieka brīdis vienmēr iederas dienā.", count: 4, puzzleWidth: 210 },
+    { shape: "egg",      color: "#e67e22", joke: "KAS PIRMAIS - VISTA VAI OLA?", count: 7, puzzleWidth: 340 },
+    { shape: "heart",    color: "#c0392b", joke: "Katrs brīdis var būt krāsains.", count: 4, puzzleWidth: 400 },
+    { shape: "tree",     color: "#27ae60", joke: "PAVASARIS IR KLĀT! 🌸", count: 6, puzzleWidth: 260 }
+];
+
+// ─── Formu ceļu definīcijas (klipēšanai un siluetam) ───────────────────────
+function defineShape(ctx, type, x, y, size) {
+    ctx.beginPath();
+    switch(type) {
+
+        case 'circle':
+            ctx.arc(x, y, size * 0.9, 0, Math.PI*2);
+            break;
+
+        case 'triangle':
+            ctx.moveTo(x, y-size); ctx.lineTo(x+size, y+size); ctx.lineTo(x-size, y+size);
+            break;
+
+        case 'square':
+            ctx.rect(x-size, y-size, size*2, size*2);
+            break;
+
+        case 'diamond':
+            ctx.moveTo(x, y-size); ctx.lineTo(x+size, y); ctx.lineTo(x, y+size); ctx.lineTo(x-size, y);
+            break;
+
+        case 'star8':
+            for(let i=0; i<16; i++){
+                let r = i%2===0 ? size : size/2;
+                let a = i*Math.PI/8;
+                ctx.lineTo(x + r*Math.sin(a), y - r*Math.cos(a));
+            }
+            break;
+
+        case 'hex':
+            for(let i=0; i<6; i++){
+                let a = i*Math.PI/3 + Math.PI/6;
+                ctx.lineTo(x + size*Math.cos(a), y + size*Math.sin(a));
+            }
+            break;
+
+        case 'bunny':
+            // Centrēts pie (x,y): no y-205 līdz y+205
+            ctx.moveTo(x-30, y-125); ctx.quadraticCurveTo(x-50, y-205, x-20, y-205); ctx.quadraticCurveTo(x+10, y-205, x, y-125);
+            ctx.moveTo(x+30, y-125); ctx.quadraticCurveTo(x+50, y-205, x+20, y-205); ctx.quadraticCurveTo(x-10, y-205, x, y-125);
+            ctx.moveTo(x+60, y-85);  ctx.arc(x, y-85, 60, 0, Math.PI*2);
+            ctx.moveTo(x+80, y+15);  ctx.ellipse(x, y+15, 80, 70, 0, 0, Math.PI*2);
+            ctx.moveTo(x+100, y+115); ctx.ellipse(x, y+115, 100, 90, 0, 0, Math.PI*2);
+            break;
+
+        case 'egg':
+            ctx.ellipse(x, y, size/1.3, size, 0, 0, Math.PI*2);
+            break;
+
+        case 'heart':
+            // Centrēts pie (x,y), ±190px
+            ctx.moveTo(x,      y+190);
+            ctx.bezierCurveTo(x-50,  y+120, x-200, y+60,  x-200, y-60);
+            ctx.bezierCurveTo(x-200, y-180, x,     y-180, x,     y-60);
+            ctx.bezierCurveTo(x,     y-180, x+200, y-180, x+200, y-60);
+            ctx.bezierCurveTo(x+200, y+60,  x+50,  y+120, x,     y+190);
+            break;
+
+        case 'tree':
+            // Trīs pārklājoši apļi vainagam — centrēts pie (x,y): no ±230px
+            ctx.arc(x, y-145, 85, 0, Math.PI*2);         // augšējais aplis
+            ctx.moveTo(x+110, y-55);
+            ctx.arc(x, y-55, 110, 0, Math.PI*2);         // vidējais aplis
+            ctx.moveTo(x+125, y+40);
+            ctx.arc(x, y+40, 125, 0, Math.PI*2);         // apakšējais aplis
+            ctx.rect(x-25, y+145, 50, 90);               // stumbrs
+            break;
+    }
+    ctx.closePath();
+}
+
+// ─── Līmeņa inicializācija ──────────────────────────────────────────────────
+function initLevel() {
+    const lvl = levels[currentLevel];
+    lvlDisplay.innerText = currentLevel + 1;
+    jokeMsg.innerText = "Sakārto visus gabaliņus!";
+    nextBtn.style.display = 'none';
+    nextBtn.textContent = currentLevel === levels.length - 2
+        ? 'Atvērt pēdējo sveicienu 🌟'
+        : 'Atvērt nākamo sveicienu ✨';
+    pieces = [];
+
+    const puzzleArea = lvl.puzzleWidth || 520;
+    const sw = puzzleArea / lvl.count;
+
+    for (let i = 0; i < lvl.count; i++) {
+        const clipStart = (i * sw) - (puzzleArea / 2);
+        const clipEnd   = clipStart + sw;
+
+        // Drošais X diapazons: redzamā josla [p.x+clipStart, p.x+clipEnd] jābūt canvas iekšā
+        const edge = 30;
+        const minX = Math.max(edge - clipStart, edge);
+        const maxX = Math.min(800 - edge - clipEnd, 800 - edge);
+        const px   = (minX < maxX) ? minX + Math.random() * (maxX - minX) : 400;
+
+        // Y: formas augstums ~220px, tāpēc 240..440 nodrošina pilnu redzamību
+        const py = 240 + Math.random() * 200;
+
+        pieces.push({
+            x: px, y: py,
+            clipStart, clipSize: sw,
+            color: ["#e67e22","#3498db","#9b59b6","#1abc9c","#f1c40f","#2ecc71","#34495e"][i % 7],
+            isLocked: false
+        });
+    }
+    render();
+}
+
+// ─── Renderēšana ────────────────────────────────────────────────────────────
+function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const lvl = levels[currentLevel];
+
+    // Pelēkais siluets fonā
+    ctx.save();
+    ctx.setLineDash([10, 15]);
+    ctx.strokeStyle = "#88a088";
+    ctx.lineWidth = 3;
+    defineShape(ctx, lvl.shape, 400, 300, 220);
+    ctx.stroke();
+    ctx.restore();
+
+    pieces.forEach(p => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+
+        // Vertikālā klipēšanas josla
+        ctx.beginPath();
+        ctx.rect(p.clipStart, -320, p.clipSize, 640);
+        ctx.clip();
+
+        if (lvl.shape === 'tree') {
+            drawTreePiece(ctx, p, lvl);
+        } else {
+            // Parastā zīmēšana
+            defineShape(ctx, lvl.shape, 0, 0, 220);
+            ctx.fillStyle = p.isLocked ? lvl.color : p.color;
+            ctx.fill();
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        // Teksts gabaliņā
+        ctx.fillStyle = "white";
+        ctx.shadowColor = "rgba(0,0,0,0.55)";
+        ctx.shadowBlur = 5;
+        ctx.font = "bold 19px Arial";
+        ctx.textAlign = "center";
+
+        let words = lvl.joke.split(" ");
+        let line = "", lineY = -10;
+        words.forEach(w => {
+            if ((line + w).length > 13) {
+                ctx.fillText(line.trim(), 0, lineY);
+                line = w + " "; lineY += 24;
+            } else { line += w + " "; }
+        });
+        ctx.fillText(line.trim(), 0, lineY);
+
+        ctx.restore();
+    });
+}
+
+// ─── Koka gabaliņa speciālā renderēšana ────────────────────────────────────
+function drawTreePiece(ctx, p, lvl) {
+    // 1. Vainags — zaļš
+    ctx.beginPath();
+    ctx.arc(0, -145, 85, 0, Math.PI*2);
+    ctx.moveTo(110, -55); ctx.arc(0, -55, 110, 0, Math.PI*2);
+    ctx.moveTo(125, 40);  ctx.arc(0, 40, 125, 0, Math.PI*2);
+    ctx.closePath();
+    ctx.fillStyle = p.isLocked ? '#2ecc71' : p.color;
+    ctx.fill();
+    ctx.strokeStyle = "white"; ctx.lineWidth = 3; ctx.stroke();
+
+    // 2. Stumbrs — brūns
+    ctx.beginPath();
+    ctx.rect(-25, 145, 50, 90);
+    ctx.fillStyle = p.isLocked ? '#6b3a2a' : '#8B5E3C';
+    ctx.fill();
+    ctx.strokeStyle = "white"; ctx.lineWidth = 3; ctx.stroke();
+
+    // 3. Pavasara ziediņi (tikai mazliet animēti)
+    if (p.isLocked) {
+        const blossoms = [
+            [-65,-155,10,'#ff9eb5'], [10,-220,8,'#ffe0ec'],  [55,-170,9,'#ffcce0'],
+            [-90,-90,11,'#ff9eb5'], [75,-100,8,'#ffffff'],   [-30,-40,10,'#ffd6e8'],
+            [100,-30,9,'#ff9eb5'], [-105,20,8,'#ffe0ec'],    [60,60,11,'#ffffff'],
+            [-70,80,9,'#ffcce0'], [110,80,8,'#ff9eb5'],      [0,-115,7,'#ffd6e8'],
+            [-40,135,6,'#ff9eb5'],[40,125,6,'#ffe0ec'],      [-15,160,5,'#ffcce0']
+        ];
+        ctx.shadowBlur = 0;
+        blossoms.forEach(([bx, by, br, bc]) => {
+            ctx.beginPath();
+            ctx.arc(bx, by, br, 0, Math.PI*2);
+            ctx.fillStyle = bc;
+            ctx.globalAlpha = 0.9;
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+    } else {
+        // Nesakārtots gabaliņš — lapas/ziediņi pelēkā tonī
+        const leaves = [[-65,-155,9],[-90,-90,10],[75,-100,8],[-30,-40,9],[100,-30,8],[60,60,10],[-70,80,8]];
+        ctx.shadowBlur = 0;
+        leaves.forEach(([lx, ly, lr]) => {
+            ctx.beginPath();
+            ctx.arc(lx, ly, lr, 0, Math.PI*2);
+            ctx.fillStyle = 'rgba(255,255,255,0.25)';
+            ctx.fill();
+        });
+    }
+}
+
+// ─── Peles / pieskārienu notikumi ───────────────────────────────────────────
+canvas.onmousedown = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width;
+    const scaleY = canvas.height / r.height;
+    const mx = (e.clientX - r.left) * scaleX;
+    const my = (e.clientY - r.top)  * scaleY;
+    pickPiece(mx, my);
+};
+
+canvas.ontouchstart = (e) => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width;
+    const scaleY = canvas.height / r.height;
+    const mx = (e.touches[0].clientX - r.left) * scaleX;
+    const my = (e.touches[0].clientY - r.top)  * scaleY;
+    pickPiece(mx, my);
+};
+
+function pickPiece(mx, my) {
+    for (let i = pieces.length - 1; i >= 0; i--) {
+        const p = pieces[i];
+        if (p.isLocked) continue;
+        const lx = mx - p.x;
+        const ly = my - p.y;
+        if (lx >= p.clipStart && lx <= p.clipStart + p.clipSize && Math.abs(ly) < 320) {
+            selectedPiece = p;
+            offset.x = lx;
+            offset.y = ly;
+            pieces.push(pieces.splice(i, 1)[0]);
+            break;
+        }
+    }
+}
+
+window.onmousemove = (e) => {
+    if (!selectedPiece) return;
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width;
+    const scaleY = canvas.height / r.height;
+    movePiece(
+        (e.clientX - r.left) * scaleX,
+        (e.clientY - r.top)  * scaleY
+    );
+};
+
+window.ontouchmove = (e) => {
+    if (!selectedPiece) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width;
+    const scaleY = canvas.height / r.height;
+    movePiece(
+        (e.touches[0].clientX - r.left) * scaleX,
+        (e.touches[0].clientY - r.top)  * scaleY
+    );
+};
+
+function movePiece(mx, my) {
+    selectedPiece.x = Math.max(50, Math.min(750, mx - offset.x));
+    selectedPiece.y = Math.max(50, Math.min(550, my - offset.y));
+    render();
+}
+
+window.onmouseup  = () => dropPiece();
+window.ontouchend = () => dropPiece();
+
+function dropPiece() {
+    if (!selectedPiece) return;
+    if (Math.hypot(selectedPiece.x - 400, selectedPiece.y - 300) < 80) {
+        selectedPiece.x = 400;
+        selectedPiece.y = 300;
+        selectedPiece.isLocked = true;
+
+        if (pieces.every(pi => pi.isLocked)) {
+            jokeMsg.innerHTML = "✨ " + levels[currentLevel].joke;
+            if (currentLevel === levels.length - 1) {
+                nextBtn.textContent = '🌞 Noskatīties finālu!';
+            }
+            nextBtn.style.display = 'block';
+        }
+    }
+    selectedPiece = null;
+    render();
+}
+
+// ─── Nākamais līmenis ────────────────────────────────────────────────────────
+function startNextLevel() {
+    currentLevel++;
+    if (currentLevel >= levels.length) {
+        showFinalSun();
+        return;
+    }
+    initLevel();
+}
+
+// ─── PILNEKRĀNA SMAIDOŠA SAULE ───────────────────────────────────────────────
+function showFinalSun() {
+    const overlay = document.getElementById('sun-overlay');
+    const sc      = document.getElementById('sunCanvas');
+    overlay.style.display = 'block';
+
+    sc.width  = window.innerWidth;
+    sc.height = window.innerHeight;
+    const sctx = sc.getContext('2d');
+
+    const cx = sc.width  / 2;
+    const cy = sc.height / 2 - 40;
+    const maxR = Math.min(sc.width, sc.height) * 0.32;
+
+    let frame = 0;
+    let sunR   = 0;
+    let rafId;
+
+    // Pavasara lapiņas (dekoratīvas)
+    const petals = Array.from({length: 18}, (_, i) => ({
+        x: Math.random() * sc.width,
+        y: -20 - Math.random() * sc.height,
+        vx: (Math.random() - 0.5) * 1.2,
+        vy: 0.8 + Math.random() * 1.2,
+        r: 6 + Math.random() * 9,
+        col: ['#ff9eb5','#ffe0ec','#ffcce0','#fff','#ffd6e8','#a8e6cf'][Math.floor(Math.random()*6)],
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.06
+    }));
+
+    function frame_() {
+        sctx.clearRect(0, 0, sc.width, sc.height);
+
+        // Fons — debesis
+        const sky = sctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(sc.width, sc.height) * 0.8);
+        sky.addColorStop(0, '#fffde7');
+        sky.addColorStop(0.5, '#b3e5fc');
+        sky.addColorStop(1, '#81d4fa');
+        sctx.fillStyle = sky;
+        sctx.fillRect(0, 0, sc.width, sc.height);
+
+        // Saule aug
+        if (sunR < maxR) sunR = Math.min(maxR, sunR + maxR / 55);
+
+        const rayAngle = frame * 0.018;
+        const rayCount = 14;
+        const rayLen   = sunR * 0.55;
+
+        // Stari
+        for (let i = 0; i < rayCount; i++) {
+            const a = rayAngle + (i / rayCount) * Math.PI * 2;
+            const pulse = 1 + 0.08 * Math.sin(frame * 0.1 + i);
+            sctx.beginPath();
+            sctx.moveTo(cx + Math.cos(a) * (sunR + 8),
+                        cy + Math.sin(a) * (sunR + 8));
+            sctx.lineTo(cx + Math.cos(a) * (sunR + rayLen * pulse),
+                        cy + Math.sin(a) * (sunR + rayLen * pulse));
+            sctx.strokeStyle = '#f9a825';
+            sctx.lineWidth   = Math.max(4, sunR * 0.095);
+            sctx.lineCap     = 'round';
+            sctx.stroke();
+        }
+
+        // Saules aplis — gradients
+        const sunGrad = sctx.createRadialGradient(cx - sunR*0.25, cy - sunR*0.25, 0, cx, cy, sunR);
+        sunGrad.addColorStop(0, '#fff9c4');
+        sunGrad.addColorStop(0.5, '#ffee58');
+        sunGrad.addColorStop(1, '#f9a825');
+        sctx.beginPath();
+        sctx.arc(cx, cy, sunR, 0, Math.PI*2);
+        sctx.fillStyle   = sunGrad;
+        sctx.fill();
+        sctx.strokeStyle = '#e65100';
+        sctx.lineWidth   = Math.max(2, sunR * 0.025);
+        sctx.stroke();
+
+        // Seja parādās, kad saule ir pietiekami liela
+        const faceProgress = Math.max(0, Math.min(1, (sunR / maxR - 0.55) / 0.45));
+        if (faceProgress > 0) {
+            sctx.globalAlpha = faceProgress;
+
+            // Acis — mirgo
+            const blink = Math.sin(frame * 0.05) > 0.93;
+            const eyeR  = sunR * 0.07;
+            const eyeY  = cy - sunR * 0.12;
+
+            [-0.28, 0.28].forEach(ex => {
+                sctx.beginPath();
+                if (blink) {
+                    sctx.ellipse(cx + ex*sunR, eyeY, eyeR, eyeR*0.15, 0, 0, Math.PI*2);
+                } else {
+                    sctx.arc(cx + ex*sunR, eyeY, eyeR, 0, Math.PI*2);
+                }
+                sctx.fillStyle = '#4e342e';
+                sctx.fill();
+            });
+
+            // Smaids
+            sctx.beginPath();
+            sctx.arc(cx, cy + sunR*0.08, sunR*0.38, 0.18, Math.PI - 0.18);
+            sctx.strokeStyle = '#4e342e';
+            sctx.lineWidth   = sunR * 0.065;
+            sctx.lineCap     = 'round';
+            sctx.stroke();
+
+            // Vaigu sārtums
+            [-0.48, 0.48].forEach(ex => {
+                sctx.beginPath();
+                sctx.ellipse(cx + ex*sunR, cy + sunR*0.18, sunR*0.12, sunR*0.07, 0, 0, Math.PI*2);
+                sctx.fillStyle = 'rgba(255,100,100,0.25)';
+                sctx.fill();
+            });
+
+            sctx.globalAlpha = 1;
+        }
+
+        // Lapiņas krīt
+        petals.forEach(pt => {
+            pt.x   += pt.vx;
+            pt.y   += pt.vy;
+            pt.rot += pt.vrot;
+            if (pt.y > sc.height + 20) { pt.y = -20; pt.x = Math.random() * sc.width; }
+            sctx.save();
+            sctx.translate(pt.x, pt.y);
+            sctx.rotate(pt.rot);
+            sctx.beginPath();
+            sctx.ellipse(0, 0, pt.r, pt.r * 0.55, 0, 0, Math.PI*2);
+            sctx.fillStyle = pt.col;
+            sctx.globalAlpha = 0.82;
+            sctx.fill();
+            sctx.restore();
+        });
+        sctx.globalAlpha = 1;
+
+        // Teksts
+        if (faceProgress > 0.5) {
+            const ta = Math.min(1, (faceProgress - 0.5) * 2);
+            sctx.globalAlpha = ta;
+            const fs = Math.max(22, Math.floor(sc.width * 0.048));
+            sctx.font = `bold ${fs}px Arial`;
+            sctx.textAlign = 'center';
+            sctx.shadowColor = 'rgba(255,255,255,0.9)';
+            sctx.shadowBlur  = 14;
+            sctx.fillStyle   = '#1a472a';
+            sctx.fillText('🌿 PRIECĪGAS LIELDIENAS! 🐣', cx, cy + sunR + fs * 1.8);
+            sctx.font = `${Math.floor(fs*0.7)}px Arial`;
+            sctx.fillStyle = '#4e342e';
+            sctx.fillText('(pieskarieties, lai aizvērtu)', cx, cy + sunR + fs * 3.2);
+            sctx.shadowBlur  = 0;
+            sctx.globalAlpha = 1;
+        }
+
+        frame++;
+        rafId = requestAnimationFrame(frame_);
+    }
+
+    // Apstādinām animāciju, kad aizver
+    overlay.onclick = () => {
+        cancelAnimationFrame(rafId);
+        overlay.style.display = 'none';
+    };
+
+    rafId = requestAnimationFrame(frame_);
+}
+
+// ─── Starts ─────────────────────────────────────────────────────────────────
+initLevel();
+</script>
+</body>
+</html>
